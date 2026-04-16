@@ -1,0 +1,6 @@
+{
+  "name": "HeartPulse AI",
+  "description": "A smart health risk prediction system for heart disease using machine learning, real-time analytics, and personalized health recommendations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

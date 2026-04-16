@@ -1,0 +1,51 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile information",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email"]
+    },
+    "HealthRecord": {
+      "title": "Health Record",
+      "description": "Heart disease risk assessment data and results",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "age": { "type": "number" },
+        "sex": { "type": "number", "description": "1 = male; 0 = female" },
+        "cp": { "type": "number", "description": "Chest pain type (0-3)" },
+        "trestbps": { "type": "number", "description": "Resting blood pressure" },
+        "chol": { "type": "number", "description": "Serum cholestoral in mg/dl" },
+        "fbs": { "type": "number", "description": "Fasting blood sugar > 120 mg/dl (1 = true; 0 = false)" },
+        "restecg": { "type": "number", "description": "Resting electrocardiographic results (0-2)" },
+        "thalach": { "type": "number", "description": "Maximum heart rate achieved" },
+        "exang": { "type": "number", "description": "Exercise induced angina (1 = yes; 0 = no)" },
+        "oldpeak": { "type": "number", "description": "ST depression induced by exercise relative to rest" },
+        "slope": { "type": "number", "description": "The slope of the peak exercise ST segment (0-2)" },
+        "ca": { "type": "number", "description": "Number of major vessels (0-3) colored by flourosopy" },
+        "thal": { "type": "number", "description": "Thalassemia (1 = normal; 2 = fixed defect; 3 = reversable defect)" },
+        "prediction": { "type": "number", "description": "Predicted risk percentage" },
+        "recommendations": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "age", "sex", "cp", "trestbps", "chol", "prediction", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profile documents"
+    },
+    "/healthRecords/{recordId}": {
+      "schema": "HealthRecord",
+      "description": "Health assessment records"
+    }
+  }
+}
