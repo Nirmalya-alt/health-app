@@ -3,11 +3,15 @@ import { signInWithPopup, GoogleAuthProvider, signOut } from 'firebase/auth';
 import { auth } from '../lib/firebase';
 import { motion } from 'motion/react';
 import { LogIn, LogOut, Heart } from 'lucide-react';
+import { toast } from 'sonner';
 
 export default function Auth() {
   const login = () => {
     const provider = new GoogleAuthProvider();
-    signInWithPopup(auth, provider).catch(console.error);
+    signInWithPopup(auth, provider).catch((err) => {
+      console.error("Login Error:", err);
+      toast.error("Failed to sign in. Please check your browser's popup settings.");
+    });
   };
 
   const logout = () => signOut(auth);

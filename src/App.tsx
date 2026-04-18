@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { collection, query, where, orderBy, onSnapshot, addDoc, serverTimestamp } from 'firebase/firestore';
-import { auth, db } from './lib/firebase';
+import { collection, query, where, orderBy, onSnapshot, addDoc, doc, setDoc, getDoc, serverTimestamp } from 'firebase/firestore';
+import { auth, db, handleFirestoreError } from './lib/firebase';
 import { HealthData, HealthRecord } from './types';
 import { predictRisk } from './lib/ml';
 import { getHealthRecommendations } from './lib/recommendations';
@@ -10,20 +10,81 @@ import RiskForm from './components/RiskForm';
 import RiskDashboard from './components/RiskDashboard';
 import ModelPerformance from './components/ModelPerformance';
 import { motion, AnimatePresence } from 'motion/react';
-import { Heart, Activity, History, LayoutDashboard, Loader2, BarChart2 } from 'lucide-react';
+import { Heart, Activity, History, LayoutDashboard, Loader2, BarChart2, AlertCircle } from 'lucide-react';
+import { Toaster, toast } from 'sonner';
+
+// Simple Error Boundary Component
+class GlobalErrorBoundary extends React.Component<any, any> {
+  constructor(props: any) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError(_: any) {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: any, errorInfo: any) {
+    console.error("Uncaught error:", error, errorInfo);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 p-4">
+          <div className="bg-white p-8 rounded-3xl shadow-xl max-w-md w-full text-center border border-red-50">
+            <div className="w-16 h-16 bg-red-50 text-red-500 rounded-2xl flex items-center justify-center mx-auto mb-6">
+              <AlertCircle className="w-8 h-8" />
+            </div>
+            <h1 className="text-2xl font-black text-gray-900 mb-2">Something went wrong</h1>
+            <p className="text-gray-500 mb-8">An unexpected error occurred. Please refresh the page to try again.</p>
+            <button
+              onClick={() => window.location.reload()}
+              className="w-full bg-red-500 text-white py-4 rounded-2xl font-black shadow-lg shadow-red-100 hover:bg-red-600 transition-colors"
+            >
+              Refresh Application
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return this.props.children;
+  }
+}
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [records, setRecords] = useState<HealthRecord[]>([]);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [analysisStep, setAnalysisStep] = useState<string>('');
   const [activeTab, setActiveTab] = useState<'assess' | 'dashboard' | 'history' | 'performance'>('assess');
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (u) => {
+    const unsubscribe = onAuthStateChanged(auth, async (u) => {
+      if (u) {
+        // Ensure user profile exists for rules
+        try {
+          const userDoc = await getDoc(doc(db, 'users', u.uid));
+          if (!userDoc.exists()) {
+            await setDoc(doc(db, 'users', u.uid), {
+              uid: u.uid,
+              email: u.email,
+              displayName: u.displayName || 'User',
+              createdAt: new Date().toISOString()
+            });
+          }
+        } catch (err) {
+          console.error("Profile sync error:", err);
+        }
+      }
       setUser(u);
       setLoading(false);
+    }, (err) => {
+      console.error("Auth state error:", err);
+      toast.error("Cloud not connect to authentication service.");
     });
     return () => unsubscribe();
   }, []);
@@ -37,13 +98,19 @@ export default function App() {
       orderBy('createdAt', 'desc')
     );
 
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const data = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      })) as HealthRecord[];
-      setRecords(data);
-    });
+    const unsubscribe = onSnapshot(q, 
+      (snapshot) => {
+        const data = snapshot.docs.map(doc => ({
+          id: doc.id,
+          ...doc.data()
+        })) as HealthRecord[];
+        setRecords(data);
+      },
+      (err) => {
+        console.error("Records sync error:", err);
+        toast.error("Failed to sync your health records.");
+      }
+    );
 
     return () => unsubscribe();
   }, [user]);
@@ -55,27 +122,49 @@ export default function App() {
     
     try {
       // 1. Local Prediction (Fast)
+      setAnalysisStep('Performing ML Analysis...');
       const { risk } = predictRisk(data);
       
       // 2. AI Recommendations (Gemini)
+      setAnalysisStep('Generating AI Advice...');
       const recommendations = await getHealthRecommendations(data, risk);
       
       // 3. Save to Firestore
-      await addDoc(collection(db, 'healthRecords'), {
-        ...data,
-        userId: user.uid,
-        prediction: risk,
-        recommendations,
-        createdAt: new Date().toISOString()
-      });
+      setAnalysisStep('Saving secure record...');
+      try {
+        await addDoc(collection(db, 'healthRecords'), {
+          ...data,
+          userId: user.uid,
+          prediction: risk,
+          recommendations,
+          createdAt: new Date().toISOString()
+        });
+      } catch (fsErr) {
+        handleFirestoreError(fsErr, 'create', 'healthRecords');
+      }
 
+      toast.success("Health assessment completed successfully!");
       setActiveTab('dashboard');
-    } catch (err) {
+    } catch (err: any) {
       console.error("Assessment failed:", err);
-      const message = err instanceof Error ? err.message : "An unexpected error occurred during assessment.";
+      
+      let message = "An unexpected error occurred during assessment.";
+      
+      try {
+        // Try to parse FirestoreErrorInfo
+        const parsed = JSON.parse(err.message);
+        if (parsed.error && parsed.operationType) {
+          message = `Storage Error: ${parsed.error}`;
+        }
+      } catch {
+        if (err instanceof Error) message = err.message;
+      }
+
       setError(message);
+      toast.error(message);
     } finally {
       setIsAnalyzing(false);
+      setAnalysisStep('');
     }
   };
 
@@ -96,7 +185,9 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900 font-sans">
+    <GlobalErrorBoundary>
+      <Toaster position="top-right" expand={false} richColors />
+      <div className="min-h-screen bg-gray-50 text-gray-900 font-sans">
       {/* Navigation */}
       <nav className="bg-white border-b border-gray-100 sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 h-20 flex items-center justify-between">
@@ -174,7 +265,20 @@ export default function App() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -20 }}
+              className="relative"
             >
+              {isAnalyzing && (
+                <div className="absolute inset-x-0 -top-8 flex justify-center">
+                  <motion.div 
+                    initial={{ scale: 0.8, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    className="bg-white px-4 py-2 rounded-full shadow-md border border-gray-100 flex items-center gap-2"
+                  >
+                    <Loader2 className="w-4 h-4 text-red-500 animate-spin" />
+                    <span className="text-xs font-bold text-gray-600">{analysisStep}</span>
+                  </motion.div>
+                </div>
+              )}
               <RiskForm onSubmit={handleAssessment} isLoading={isAnalyzing} />
             </motion.div>
           )}
@@ -260,5 +364,6 @@ export default function App() {
         </p>
       </footer>
     </div>
+    </GlobalErrorBoundary>
   );
 }

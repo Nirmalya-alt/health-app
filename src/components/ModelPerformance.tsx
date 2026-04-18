@@ -15,17 +15,18 @@ export default function ModelPerformance() {
   if (!metrics) return null;
 
   const chartData = [
-    { name: 'Logistic Regression', ...metrics.logisticRegression },
-    { name: 'Random Forest', ...metrics.randomForest },
-    { name: 'SVM', ...metrics.svm },
-    { name: 'Ensemble', ...metrics.ensemble },
-  ].map(m => ({
-    name: m.name,
-    Accuracy: (m.accuracy * 100).toFixed(1),
-    Precision: (m.precision * 100).toFixed(1),
-    Recall: (m.recall * 100).toFixed(1),
-    F1: (m.f1 * 100).toFixed(1),
-    AUC: (m.auc * 100).toFixed(1),
+    { name: 'Logistic Regression', m: metrics.logisticRegression },
+    { name: 'Random Forest', m: metrics.randomForest },
+    { name: 'SVM', m: metrics.svm },
+    { name: 'Ensemble', m: metrics.ensemble },
+  ].filter(item => item.m !== null)
+   .map(item => ({
+    name: item.name,
+    Accuracy: (item.m.accuracy * 100).toFixed(1),
+    Precision: (item.m.precision * 100).toFixed(1),
+    Recall: (item.m.recall * 100).toFixed(1),
+    F1: (item.m.f1 * 100).toFixed(1),
+    AUC: (item.m.auc * 100).toFixed(1),
   }));
 
   const MetricCard = ({ title, value, icon: Icon, color }: any) => (
@@ -90,54 +91,57 @@ export default function ModelPerformance() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        {Object.entries(metrics).map(([key, m]: any) => (
-          <div key={key} className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100">
-            <h4 className="text-lg font-bold text-gray-900 mb-4 capitalize">
-              {key.replace(/([A-Z])/g, ' $1').trim()}
-            </h4>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="p-4 bg-gray-50 rounded-2xl">
-                <p className="text-xs text-gray-400 font-bold uppercase mb-1">Confusion Matrix</p>
-                <div className="grid grid-cols-2 gap-2 text-center">
-                  <div className="bg-white p-2 rounded-lg border border-gray-100">
-                    <p className="text-[10px] text-gray-400 uppercase">TP</p>
-                    <p className="font-bold">{m.confusionMatrix.tp}</p>
-                  </div>
-                  <div className="bg-white p-2 rounded-lg border border-gray-100">
-                    <p className="text-[10px] text-gray-400 uppercase">FP</p>
-                    <p className="font-bold">{m.confusionMatrix.fp}</p>
-                  </div>
-                  <div className="bg-white p-2 rounded-lg border border-gray-100">
-                    <p className="text-[10px] text-gray-400 uppercase">FN</p>
-                    <p className="font-bold">{m.confusionMatrix.fn}</p>
-                  </div>
-                  <div className="bg-white p-2 rounded-lg border border-gray-100">
-                    <p className="text-[10px] text-gray-400 uppercase">TN</p>
-                    <p className="font-bold">{m.confusionMatrix.tn}</p>
+        {Object.entries(metrics).map(([key, m]: any) => {
+          if (!m) return null;
+          return (
+            <div key={key} className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100">
+              <h4 className="text-lg font-bold text-gray-900 mb-4 capitalize">
+                {key.replace(/([A-Z])/g, ' $1').trim()}
+              </h4>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="p-4 bg-gray-50 rounded-2xl">
+                  <p className="text-xs text-gray-400 font-bold uppercase mb-1">Confusion Matrix</p>
+                  <div className="grid grid-cols-2 gap-2 text-center">
+                    <div className="bg-white p-2 rounded-lg border border-gray-100">
+                      <p className="text-[10px] text-gray-400 uppercase">TP</p>
+                      <p className="font-bold">{m.confusionMatrix.tp}</p>
+                    </div>
+                    <div className="bg-white p-2 rounded-lg border border-gray-100">
+                      <p className="text-[10px] text-gray-400 uppercase">FP</p>
+                      <p className="font-bold">{m.confusionMatrix.fp}</p>
+                    </div>
+                    <div className="bg-white p-2 rounded-lg border border-gray-100">
+                      <p className="text-[10px] text-gray-400 uppercase">FN</p>
+                      <p className="font-bold">{m.confusionMatrix.fn}</p>
+                    </div>
+                    <div className="bg-white p-2 rounded-lg border border-gray-100">
+                      <p className="text-[10px] text-gray-400 uppercase">TN</p>
+                      <p className="font-bold">{m.confusionMatrix.tn}</p>
+                    </div>
                   </div>
                 </div>
-              </div>
-              <div className="space-y-2">
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-gray-500">Precision</span>
-                  <span className="text-sm font-bold">{(m.precision * 100).toFixed(1)}%</span>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-gray-500">Recall</span>
-                  <span className="text-sm font-bold">{(m.recall * 100).toFixed(1)}%</span>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-gray-500">F1-Score</span>
-                  <span className="text-sm font-bold">{(m.f1 * 100).toFixed(1)}%</span>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-gray-500">AUC</span>
-                  <span className="text-sm font-bold">{(m.auc * 100).toFixed(1)}%</span>
+                <div className="space-y-2">
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm text-gray-500">Precision</span>
+                    <span className="text-sm font-bold">{(m.precision * 100).toFixed(1)}%</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm text-gray-500">Recall</span>
+                    <span className="text-sm font-bold">{(m.recall * 100).toFixed(1)}%</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm text-gray-500">F1-Score</span>
+                    <span className="text-sm font-bold">{(m.f1 * 100).toFixed(1)}%</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm text-gray-500">AUC</span>
+                    <span className="text-sm font-bold">{(m.auc * 100).toFixed(1)}%</span>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

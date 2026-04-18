@@ -1,56 +1,83 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // ===============================================================
-    // Assumed Data Model
-    // ===============================================================
-    //
-    // Collection: users
-    // Fields: uid, email, displayName, createdAt
-    //
-    // Collection: healthRecords
-    // Fields: userId, age, sex, cp, trestbps, chol, fbs, restecg, thalach, exang, oldpeak, slope, ca, thal, prediction, recommendations, createdAt
-    //
-    // ===============================================================
+    // 0. The Master Gate: Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
 
-    // Helper Functions
-    function isAuthenticated() {
+    // Helper Primitives
+    function isSignedIn() {
       return request.auth != null;
+    }
+    
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
     }
 
     function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
+      return isSignedIn() && request.auth.uid == userId;
     }
 
-    function isDocOwner() {
-      return isAuthenticated() && request.auth.uid == resource.data.userId;
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Schema Validations
     function isValidUser(data) {
-      return data.keys().hasAll(['uid', 'email']) &&
-             data.uid is string &&
-             data.email is string;
+      let required = ['uid', 'email', 'createdAt'];
+      return data.keys().hasAll(required) 
+        && data.keys().size() <= 6
+        && data.uid == request.auth.uid
+        && data.email is string && data.email.size() <= 256
+        && data.createdAt is string;
     }
 
     function isValidHealthRecord(data) {
-      return data.keys().hasAll(['userId', 'age', 'sex', 'prediction', 'createdAt']) &&
-             data.userId == request.auth.uid &&
-             data.age is number &&
-             data.prediction is number;
+      let required = [
+        'userId', 'age', 'sex', 'cp', 'trestbps', 'chol', 'fbs', 
+        'restecg', 'thalach', 'exang', 'oldpeak', 'slope', 'ca', 
+        'thal', 'prediction', 'recommendations', 'createdAt'
+      ];
+      return data.keys().hasAll(required)
+        && data.keys().size() == 17
+        && data.userId == request.auth.uid
+        && data.age is number && data.age >= 1 && data.age <= 120
+        && data.trestbps is number && data.trestbps >= 50 && data.trestbps <= 250
+        && data.chol is number && data.chol >= 100 && data.chol <= 600
+        && data.prediction is number && data.prediction >= 0 && data.prediction <= 100
+        && data.recommendations is string && data.recommendations.size() <= 10000
+        && data.createdAt is string;
     }
 
-    // Rules
+    // Collection: Users
     match /users/{userId} {
-      allow read: if isOwner(userId);
-      allow create: if isOwner(userId) && isValidUser(request.resource.data);
-      allow update: if isOwner(userId) && isValidUser(request.resource.data);
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow create: if isOwner(userId) && isValidUser(incoming()) && isValidId(userId);
+      allow update: if isOwner(userId) && isValidUser(incoming()) && isValidId(userId)
+                    && incoming().createdAt == existing().createdAt; // Immutable creation date
     }
 
+    // Collection: Health Records
     match /healthRecords/{recordId} {
-      allow read: if isAuthenticated() && (resource.data.userId == request.auth.uid);
-      allow create: if isAuthenticated() && isValidHealthRecord(request.resource.data);
-      allow update: if isAuthenticated() && isDocOwner() && isValidHealthRecord(request.resource.data);
-      allow delete: if isAuthenticated() && isDocOwner();
+      // Secure List Query: Rule itself enforces user filter
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow get: if isSignedIn() && resource.data.userId == request.auth.uid && isValidId(recordId);
+      
+      allow create: if isSignedIn() 
+                    && isValidHealthRecord(incoming())
+                    && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+                    
+      // Clinical records are immutable to prevent tampering with history
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
     }
   }
 }

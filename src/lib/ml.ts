@@ -86,31 +86,36 @@ let rf: RandomForestClassifier;
 let svm: SVM;
 
 export function trainModels() {
-  // Logistic Regression
-  logReg = new LogisticRegression({ numSteps: 1000, learningRate: 5e-3 });
-  
-  // Convert to Matrix for LogisticRegression
-  const X_matrix = new Matrix(X_scaled);
-  const y_matrix = Matrix.columnVector(y);
-  
-  logReg.train(X_matrix, y_matrix);
+  try {
+    // Logistic Regression
+    logReg = new LogisticRegression({ numSteps: 1000, learningRate: 5e-3 });
+    
+    // Convert to Matrix for LogisticRegression
+    const X_matrix = new Matrix(X_scaled);
+    const y_matrix = Matrix.columnVector(y);
+    
+    logReg.train(X_matrix, y_matrix);
 
-  // Random Forest
-  rf = new RandomForestClassifier({
-    nEstimators: 10,
-    seed: 42
-  });
-  rf.train(X_scaled, y);
+    // Random Forest
+    rf = new RandomForestClassifier({
+      nEstimators: 10,
+      seed: 42
+    });
+    rf.train(X_scaled, y);
 
-  // Support Vector Machine
-  svm = new SVM({
-    C: 1.0,
-    tol: 1e-3,
-    maxPasses: 10
-  });
-  svm.train(X_scaled, y);
-  
-  console.log('Models trained successfully');
+    // Support Vector Machine
+    svm = new SVM({
+      C: 1.0,
+      tol: 1e-3,
+      maxPasses: 10
+    });
+    svm.train(X_scaled, y);
+    
+    console.log('Models trained successfully');
+  } catch (error) {
+    console.error('ML Training failed:', error);
+    // We don't throw here to avoid crashing the app, but predictions will check for existence
+  }
 }
 
 export function predictRisk(data: HealthData): { risk: number, model: string } {
@@ -124,20 +129,42 @@ export function predictRisk(data: HealthData): { risk: number, model: string } {
   // Scale input
   const scaledInput = input.map((val, i) => (val - means[i]) / (stds[i] || 1));
 
-  // Get predictions
-  const lrProb = logReg.predict(new Matrix([scaledInput]))[0];
-  const rfProb = rf.predictProbability([scaledInput], 1)[0];
-  const svmPred = svm.predict([scaledInput])[0];
-  
-  // Normalize SVM prediction to 0-1 if it's -1/1
-  const svmProb = svmPred === -1 ? 0 : svmPred;
+  const probs: number[] = [];
+  const activeModels: string[] = [];
 
-  // Average risk for a "Smart" ensemble approach (LR + RF + SVM)
-  const averageRisk = (lrProb + rfProb + svmProb) / 3;
+  // Get predictions safely
+  if (logReg) {
+    try {
+      probs.push(logReg.predict(new Matrix([scaledInput]))[0]);
+      activeModels.push('LR');
+    } catch (e) { console.error('LR Predict fail:', e); }
+  }
+
+  if (rf) {
+    try {
+      probs.push(rf.predictProbability([scaledInput], 1)[0]);
+      activeModels.push('RF');
+    } catch (e) { console.error('RF Predict fail:', e); }
+  }
+
+  if (svm) {
+    try {
+      const svmPred = svm.predict([scaledInput])[0];
+      probs.push(svmPred === -1 ? 0 : svmPred);
+      activeModels.push('SVM');
+    } catch (e) { console.error('SVM Predict fail:', e); }
+  }
+  
+  if (probs.length === 0) {
+    throw new Error('All ML models failed to generate a prediction. Please check system logs.');
+  }
+
+  // Average risk for a "Smart" ensemble approach
+  const averageRisk = probs.reduce((a, b) => a + b, 0) / probs.length;
   
   return {
     risk: Math.round(averageRisk * 100),
-    model: 'Ensemble (LR + RF + SVM)'
+    model: `Ensemble (${activeModels.join(' + ')})`
   };
 }
 
@@ -176,22 +203,23 @@ function calculateMetrics(predictions: number[], probabilities: number[], trueLa
 export function evaluateModels() {
   if (!logReg || !rf || !svm) trainModels();
 
-  const lrProbs = X_scaled.map(row => logReg.predict(new Matrix([row]))[0]);
-  const rfProbs = X_scaled.map(row => rf.predictProbability([row], 1)[0]);
-  const svmPreds = X_scaled.map(row => svm.predict([row])[0]);
-  const svmProbs = svmPreds.map(p => p === -1 ? 0 : p);
+  const lrProbs = logReg ? X_scaled.map(row => logReg.predict(new Matrix([row]))[0]) : null;
+  const rfProbs = rf ? X_scaled.map(row => rf.predictProbability([row], 1)[0]) : null;
+  const svmPreds = svm ? X_scaled.map(row => svm.predict([row])[0]) : null;
+  const svmProbs = svmPreds ? svmPreds.map(p => p === -1 ? 0 : p) : null;
   
-  const ensembleProbs = lrProbs.map((p, i) => (p + rfProbs[i] + svmProbs[i]) / 3);
-
-  const lrMetrics = calculateMetrics(lrProbs.map(p => p >= 0.5 ? 1 : 0), lrProbs, y);
-  const rfMetrics = calculateMetrics(rfProbs.map(p => p >= 0.5 ? 1 : 0), rfProbs, y);
-  const svmMetrics = calculateMetrics(svmProbs.map(p => p >= 0.5 ? 1 : 0), svmProbs, y);
-  const ensembleMetrics = calculateMetrics(ensembleProbs.map(p => p >= 0.5 ? 1 : 0), ensembleProbs, y);
+  const ensembleProbs = X_scaled.map((_, i) => {
+    const vals = [];
+    if (lrProbs) vals.push(lrProbs[i]);
+    if (rfProbs) vals.push(rfProbs[i]);
+    if (svmProbs) vals.push(svmProbs[i]);
+    return vals.length > 0 ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
+  });
 
   return {
-    logisticRegression: lrMetrics,
-    randomForest: rfMetrics,
-    svm: svmMetrics,
-    ensemble: ensembleMetrics
+    logisticRegression: lrProbs ? calculateMetrics(lrProbs.map(p => p >= 0.5 ? 1 : 0), lrProbs, y) : null,
+    randomForest: rfProbs ? calculateMetrics(rfProbs.map(p => p >= 0.5 ? 1 : 0), rfProbs, y) : null,
+    svm: svmProbs ? calculateMetrics(svmProbs.map(p => p >= 0.5 ? 1 : 0), svmProbs, y) : null,
+    ensemble: calculateMetrics(ensembleProbs.map(p => p >= 0.5 ? 1 : 0), ensembleProbs, y)
   };
 }

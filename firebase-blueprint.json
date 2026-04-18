@@ -18,24 +18,28 @@
       "type": "object",
       "properties": {
         "userId": { "type": "string" },
-        "age": { "type": "number" },
-        "sex": { "type": "number", "description": "1 = male; 0 = female" },
-        "cp": { "type": "number", "description": "Chest pain type (0-3)" },
-        "trestbps": { "type": "number", "description": "Resting blood pressure" },
-        "chol": { "type": "number", "description": "Serum cholestoral in mg/dl" },
-        "fbs": { "type": "number", "description": "Fasting blood sugar > 120 mg/dl (1 = true; 0 = false)" },
-        "restecg": { "type": "number", "description": "Resting electrocardiographic results (0-2)" },
-        "thalach": { "type": "number", "description": "Maximum heart rate achieved" },
-        "exang": { "type": "number", "description": "Exercise induced angina (1 = yes; 0 = no)" },
-        "oldpeak": { "type": "number", "description": "ST depression induced by exercise relative to rest" },
-        "slope": { "type": "number", "description": "The slope of the peak exercise ST segment (0-2)" },
-        "ca": { "type": "number", "description": "Number of major vessels (0-3) colored by flourosopy" },
-        "thal": { "type": "number", "description": "Thalassemia (1 = normal; 2 = fixed defect; 3 = reversable defect)" },
-        "prediction": { "type": "number", "description": "Predicted risk percentage" },
-        "recommendations": { "type": "string" },
+        "age": { "type": "number", "minimum": 1, "maximum": 120 },
+        "sex": { "type": "number", "enum": [0, 1] },
+        "cp": { "type": "number", "enum": [0, 1, 2, 3] },
+        "trestbps": { "type": "number", "minimum": 50, "maximum": 250 },
+        "chol": { "type": "number", "minimum": 100, "maximum": 600 },
+        "fbs": { "type": "number", "enum": [0, 1] },
+        "restecg": { "type": "number", "enum": [0, 1, 2] },
+        "thalach": { "type": "number", "minimum": 50, "maximum": 250 },
+        "exang": { "type": "number", "enum": [0, 1] },
+        "oldpeak": { "type": "number", "minimum": 0, "maximum": 10 },
+        "slope": { "type": "number", "enum": [0, 1, 2] },
+        "ca": { "type": "number", "enum": [0, 1, 2, 3] },
+        "thal": { "type": "number", "enum": [1, 2, 3] },
+        "prediction": { "type": "number", "minimum": 0, "maximum": 100 },
+        "recommendations": { "type": "string", "maxLength": 10000 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["userId", "age", "sex", "cp", "trestbps", "chol", "prediction", "createdAt"]
+      "required": [
+        "userId", "age", "sex", "cp", "trestbps", "chol", "fbs", 
+        "restecg", "thalach", "exang", "oldpeak", "slope", "ca", 
+        "thal", "prediction", "recommendations", "createdAt"
+      ]
     }
   },
   "firestore": {

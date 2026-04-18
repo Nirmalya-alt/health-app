@@ -25,14 +25,32 @@ export async function getHealthRecommendations(data: HealthData, risk: number): 
 
   try {
     const ai = new GoogleGenAI({ apiKey });
+    
+    // Use the correct pattern: ai.models.generateContent
     const response = await ai.models.generateContent({
       model: "gemini-3-flash-preview",
       contents: prompt,
     });
 
-    return response.text || "Consult a healthcare professional for personalized advice.";
-  } catch (error) {
-    console.error("Gemini API Error:", error);
-    return "Unable to generate personalized recommendations at this time. Please consult a doctor.";
+    const text = response.text;
+
+    if (!text) {
+      throw new Error("Empty response from AI");
+    }
+
+    return text;
+  } catch (error: any) {
+    console.error("Gemini API Error details:", error);
+    
+    // Specific error classification
+    if (error.message?.includes("API_KEY_INVALID")) {
+      return "Critical: The Gemini API Key provided is invalid. Please check your secrets.";
+    }
+    
+    if (error.message?.includes("SAFETY")) {
+      return "Health advice was restricted by safety filters. Generally, maintain a balanced diet and regular exercise.";
+    }
+
+    return `Expert recommendations are currently unavailable. Recommended Action: Please monitor your heart health closely and consult a professional given your ${risk}% risk score.`;
   }
 }
